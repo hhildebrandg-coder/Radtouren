@@ -100,7 +100,15 @@
       navigator.serviceWorker.register('./sw.js').catch(console.error);
     }
 
-    document.getElementById('datum').valueAsDate = new Date();
+    function setTodayDate() {
+  const heute = new Date();
+  const jahr = heute.getFullYear();
+  const monat = String(heute.getMonth() + 1).padStart(2, '0');
+  const tag = String(heute.getDate()).padStart(2, '0');
+  document.getElementById('datum').value = `${jahr}-${monat}-${tag}`;
+}
+setTodayDate();
+
 
     document.getElementById('rasttag').addEventListener('change', (e) => {
       if (e.target.checked) {
@@ -230,11 +238,16 @@
       }
     }
 
-    function resetFormFields() {
+       function resetFormFields() {
       document.getElementById('rasttag').checked = false;
       document.getElementById('route').value = "";
-document.getElementById('km').value = 0;
-document.getElementById('hm').value = 0;
-document.getElementById('anmerkungen').value = "";
-}
-loadInitialData();
+      document.getElementById('km').value = 0;
+      document.getElementById('hm').value = 0;
+      document.getElementById('anmerkungen').value = "";
+      setTodayDate();
+    }
+
+    loadInitialData();
+  </script>
+</body>
+</html>
