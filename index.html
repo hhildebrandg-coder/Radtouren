@@ -13,23 +13,271 @@
   <link rel="apple-touch-icon" href="icon-192.png">
 
   <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      height: 100%;
-      width: 100%;
-      overflow: hidden;
-      background-color: #ffffff;
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 16px; background-color: #f8fafc; color: #1e293b; }
+    .container { max-width: 480px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 16px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+    h1 { font-size: 20px; margin: 0 0 18px 0; display: flex; align-items: center; gap: 8px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: #475569; margin-bottom: 6px; margin-top: 14px; }
+    input[type="text"], input[type="date"], input[type="number"], textarea {
+      width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 16px; background: #fff;
     }
-    iframe {
-      border: none;
-      width: 100%;
-      height: 100%;
-      display: block;
+    input[readonly] { background-color: #f1f5f9; color: #334155; font-weight: 600; }
+    textarea { resize: vertical; min-height: 80px; }
+    
+    /* Rasttag Toggle */
+    .toggle-box {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-top: 14px;
     }
+    .switch { position: relative; display: inline-block; width: 48px; height: 26px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background-color: #cbd5e1; transition: .3s; border-radius: 26px; }
+    .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px; background-color: white; transition: .3s; border-radius: 50%; }
+    input:checked + .slider { background-color: #2563eb; }
+    input:checked + .slider:before { transform: translateX(22px); }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    
+    .btn {
+      width: 100%; padding: 14px; border: none; border-radius: 10px; font-size: 16px; font-weight: 600;
+      cursor: pointer; margin-top: 16px; transition: opacity 0.2s;
+    }
+    .btn:active { opacity: 0.8; }
+    .btn-primary { background-color: #1d4ed8; color: white; }
+    .btn-secondary { background-color: #e2e8f0; color: #1e293b; text-decoration: none; display: block; text-align: center; }
+    
+    .status-bar { font-size: 12px; padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; display: none; }
+    .status-offline { background: #fef3c7; color: #92400e; display: block; }
+    .status-sync { background: #dcfce7; color: #166534; display: block; }
   </style>
 </head>
 <body>
-  <iframe src="https://script.google.com/macros/s/AKfycbyruJIkoTHphA-wwyhtd3lb6I9M-I32ur6H-7p-2HS6UqvLXZcSHwBfjw__qU1dvU66/exec"></iframe>
-</body>
-</html>
+  <div class="container">
+    <h1>🚴 Neue Radtour eintragen</h1>
+    <div id="statusBar" class="status-bar"></div>
+
+    <form id="radForm">
+      <label for="sheetName">Tabellenblatt / Tour (aktuellstes)</label>
+      <input type="text" id="sheetName" name="sheetName" readonly value="Wird geladen...">
+
+      <label for="datum">Datum</label>
+      <input type="date" id="datum" name="datum" required>
+
+      <div class="toggle-box">
+        <span style="font-weight: 600; font-size: 14px;">☕ Rasttag (R)</span>
+        <label class="switch" style="margin:0;">
+          <input type="checkbox" id="rasttag" name="rasttag">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <label for="route">Route / Ort</label>
+      <input type="text" id="route" name="route" list="routenListe" placeholder="z.B. Graz - Vodranci" required>
+      <datalist id="routenListe"></datalist>
+
+      <div class="row-2">
+        <div>
+          <label for="km">Distanz (km)</label>
+          <input type="number" id="km" name="km" step="0.1" value="0" inputmode="decimal">
+        </div>
+        <div>
+          <label for="hm">Höhenmeter (Hm)</label>
+          <input type="number" id="hm" name="hm" step="1" value="0" inputmode="numeric">
+        </div>
+      </div>
+
+      <label for="anmerkungen">Anmerkungen</label>
+      <textarea id="anmerkungen" name="anmerkungen" placeholder="Streckenverlauf, Stadtbesichtigung, Wetter..."></textarea>
+
+      <button type="submit" id="saveBtn" class="btn btn-primary">Eintrag speichern</button>
+    </form>
+
+    <a id="checkSheetBtn" href="#" target="_blank" class="btn btn-secondary">🔍 Letzten Eintrag in Tabelle prüfen</a>
+  </div>
+
+  <script>
+    // DEINE APPS SCRIPT URL (bei neuer Bereitstellung ggf. aktualisieren!)
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyruJIkoTHphA-wwyhtd3lb6I9M-I32ur6H-7p-2HS6UqvLXZcSHwBfjw__qU1dvU66/exec";
+
+    // 1. Service Worker für Offline-Betrieb registrieren
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(console.error);
+    }
+
+    // Heutiges Datum voreinstellen
+    document.getElementById('datum').valueAsDate = new Date();
+
+    // Rasttag-Schalter Logik
+    document.getElementById('rasttag').addEventListener('change', (e) => {
+      if (e.target.checked) {
+        if (!document.getElementById('route').value) document.getElementById('route').value = "Rasttag";
+        document.getElementById('km').value = 0;
+        document.getElementById('hm').value = 0;
+      }
+    });
+
+    // 2. Startdaten laden (aus Cache für sofortige Anzeige + live von Google)
+    function loadInitialData() {
+      const cachedSheet = localStorage.getItem('rad_activeSheet');
+      const cachedUrl = localStorage.getItem('rad_sheetUrl');
+      const cachedRouten = JSON.parse(localStorage.getItem('rad_routen') || '[]');
+
+      if (cachedSheet) document.getElementById('sheetName').value = cachedSheet;
+      if (cachedUrl) document.getElementById('checkSheetBtn').href = cachedUrl;
+      updateRoutenDatalist(cachedRouten);
+      updateOnlineStatus();
+
+      if (navigator.onLine) {
+        syncOfflineQueue();
+        fetch(`${SCRIPT_URL}?action=getInitialData`)
+          .then(res => res.json())
+          .then(data => {
+            document.getElementById('sheetName').value = data.activeSheet;
+            document.getElementById('checkSheetBtn').href = data.sheetUrl;
+            updateRoutenDatalist(data.routen || []);
+            
+            localStorage.setItem('rad_activeSheet', data.activeSheet);
+            localStorage.setItem('rad_sheetUrl', data.sheetUrl);
+            localStorage.setItem('rad_routen', JSON.stringify(data.routen || []));
+          })
+          .catch(() => console.log("Offline-Modus aktiv, nutze gespeichertes Tabellenblatt."));
+      }
+    }
+
+    function updateRoutenDatalist(routen) {
+      const dl = document.getElementById('routenListe');
+      dl.innerHTML = routen.map(r => `<option value="${r}">`).join('');
+    }
+
+    // 3. Status-Anzeige & automatische Synchronisation sobald wieder Empfang da ist
+    function updateOnlineStatus() {
+      const bar = document.getElementById('statusBar');
+      const queue = JSON.parse(localStorage.getItem('rad_offlineQueue') || '[]');
+      
+      if (!navigator.onLine) {
+        bar.className = 'status-bar status-offline';
+        bar.textContent = `📵 Offline-Modus (${queue.length} ungesendete Einträge im Speicher)`;
+      } else if (queue.length > 0) {
+        bar.className = 'status-bar status-sync';
+        bar.textContent = `🔄 Synchronisiere ${queue.length} Offline-Eintrag...`;
+      } else {
+        bar.style.display = 'none';
+      }
+    }
+
+    window.addEventListener('online', () => { updateOnlineStatus(); syncOfflineQueue(); });
+    window.addEventListener('offline', updateOnlineStatus);
+
+    // 4. Formular absenden (Online -> direkt senden, Offline -> lokal merken)
+    document.getElementById('radForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      btn.textContent = "Speichere...";
+
+      const formData = {
+        sheetName: document.getElementById('sheetName').value,
+        datum: document.getElementById('datum').value,
+        rasttag: document.getElementById('rasttag').checked,
+        route: document.getElementById('route').value,
+        km: document.getElementById('km').value,
+        hm: document.getElementById('hm').value,
+        anmerkungen: document.getElementById('anmerkungen').value
+      };
+
+      if (navigator.onLine) {
+        try {
+          const response = await fetch(SCRIPT_URL, {
+            method: 'POST',
+            body: JSON.stringify(formData)
+          });
+          const resJson = await response.json();
+          alert(resJson.message || "Erfolgreich gespeichert!");
+          resetFormFields();
+        } catch (err) {
+          saveOffline(formData);
+        }
+      } else {
+        saveOffline(formData);
+      }
+
+      btn.disabled = false;
+      btn.textContent = "Eintrag speichern";
+    });
+
+    function saveOffline(data) {
+      const queue = JSON.parse(localStorage.getItem('rad_offlineQueue') || '[]');
+      queue.push(data);
+      localStorage.setItem('rad_offlineQueue', JSON.stringify(queue));
+      updateOnlineStatus();
+      alert("📵 Kein Internet: Eintrag wurde sicher auf dem Handy gespeichert und wird automatisch hochgeladen, sobald du wieder Empfang hast!");
+      resetFormFields();
+    }
+
+    async function syncOfflineQueue() {
+      const queue = JSON.parse(localStorage.getItem('rad_offlineQueue') || '[]');
+      if (queue.length === 0) return;
+
+      const remaining = [];
+      for (const item of queue) {
+        try {
+          await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(item) });
+        } catch (e) {
+          remaining.push(item);
+        }
+      }
+localStorage.setItem('rad_offlineQueue', JSON.stringify(remaining));
+updateOnlineStatus();
+if (remaining.length === 0) {
+alert(✅ ${queue.length} gespeicherte Offline-Tour(en) wurden erfolgreich in Google Sheets übertragen!);
+}
+}
+function resetFormFields() {
+document.getElementById('rasttag').checked = false;
+document.getElementById('route').value = "";
+document.getElementById('km').value = 0;
+document.getElementById('hm').value = 0;
+document.getElementById('anmerkungen').value = "";
+}
+loadInitialData();
+
+
+
+---
+
+### 2. Neue Datei `sw.js` auf GitHub anlegen
+Erstelle in deinem GitHub-Repository (im selben Ordner wie `index.html`, `manifest.json` und `icon-192.png`) eine neue Datei mit dem Namen **`sw.js`** und diesem Inhalt:
+
+```javascript
+const CACHE_NAME = 'radtour-offline-v1';
+const FILES_TO_CACHE = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icon-192.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(FILES_TO_CACHE))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', (event) => {
+  // Google-Script-Anfragen nicht cachen, sondern direkt durchlassen
+  if (event.request.url.includes('script.google.com')) return;
+
+  event.respondWith(
+    caches.match(event.request).then((cached) => cached || fetch(event.request))
+  );
+});
