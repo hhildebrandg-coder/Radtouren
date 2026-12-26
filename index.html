@@ -191,24 +191,13 @@ setTodayDate();
 
       if (navigator.onLine) {
         try {
-          const response = await fetch(SCRIPT_URL, {
-            method: 'POST',
-            redirect: 'follow',
-            body: JSON.stringify(formData)
-          });
-          const resJson = await response.json();
-          alert(resJson.message || "Erfolgreich gespeichert!");
-          resetFormFields();
-        } catch (err) {
-          saveOffline(formData);
-        }
-      } else {
-        saveOffline(formData);
-      }
+         const response = await fetch(SCRIPT_URL, {
+  method: 'POST',
+  redirect: 'follow',
+  headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+  body: JSON.stringify(formData)
+});
 
-      btn.disabled = false;
-      btn.textContent = "Eintrag speichern";
-    });
 
     function saveOffline(data) {
       const queue = JSON.parse(localStorage.getItem('rad_offlineQueue') || '[]');
