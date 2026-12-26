@@ -56,7 +56,7 @@
 
     <form id="radForm">
       <label for="sheetName">Tabellenblatt / Tour (aktuellstes)</label>
-      <input type="text" id="sheetName" name="sheetName" readonly value="Balkan 2027">
+      <input type="text" id="sheetName" name="sheetName" readonly value="Wird geladen...">
 
       <label for="datum">Datum</label>
       <input type="date" id="datum" name="datum" required>
@@ -94,7 +94,6 @@
   </div>
 
   <script>
-    // HIER DEINE AKTUELLE WEB-APP-URL EINTRAGEN:
     const SCRIPT_URL = "https://google.com";
 
     if ('serviceWorker' in navigator) {
@@ -138,7 +137,7 @@
             localStorage.setItem('rad_routen', JSON.stringify(data.routen || []));
           })
           .catch(err => {
-            console.error("Verbindungsfehler zu Apps Script:", err);
+            console.error("Verbindungsfehler:", err);
           });
       }
     }
@@ -233,7 +232,7 @@
 
     function resetFormFields() {
       document.getElementById('rasttag').checked = false;
-document.getElementById('route').value = "";
+      document.getElementById('route').value = "";
 document.getElementById('km').value = 0;
 document.getElementById('hm').value = 0;
 document.getElementById('anmerkungen').value = "";
