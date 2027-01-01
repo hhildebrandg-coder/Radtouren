@@ -1,4 +1,4 @@
-const CACHE_NAME = 'radtour-offline-v4'; // Version hochzählen!
+const CACHE_NAME = 'radtour-offline-v5';
 const FILES_TO_CACHE = [
   './',
   './index.html',
@@ -29,19 +29,27 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   // Google Apps Script API-Aufrufe nicht abfangen
-  if (event.request.url.includes('script.google.com')) return;
+  if (event.request.url.includes('https://google.com')) return;
 
-  // Wenn die Seite selbst geladen wird (Navigation), immer index.html als Fallback nutzen
+  // Network-First für die HTML-Seite: Bei Internet immer frisch laden & Cache aktualisieren, offline aus Cache laden
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      caches.match('./index.html', { ignoreSearch: true }).then((cached) => {
-        return cached || fetch(event.request);
-      })
+      fetch(event.request)
+        .then((networkResponse) => {
+          const responseClone = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put('./index.html', responseClone);
+          });
+          return networkResponse;
+        })
+        .catch(() => {
+          return caches.match('./index.html', { ignoreSearch: true });
+        })
     );
     return;
   }
 
-  // Für alle anderen Dateien (Icons, Manifest, etc.)
+  // Cache-First für Icons & Manifest (damit es blitzschnell lädt)
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cached) => {
       return cached || fetch(event.request);
